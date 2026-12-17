@@ -78,10 +78,29 @@ src/data/ocean/wavespec.js Wave spectra (waveSpectrum): the polar plot in the in
 src/data/radar/radar.js    Weather radar scans drawn as images (initRadar, plotRadar)
 src/data/gts/synop.js      Text SYNOPs (FM 12/13) read into BUFR-style rows and plotted
                            (plotSynopBulletin; land stations wait for their position)
+src/data/gts/crex.js       CREX bulletins (tide gauges' sea level, SZ…) read into BUFR-style
+                           rows (parseCrexBulletin) and plotted as GTS buoys; only the
+                           descriptors in CREX_B / CREX_D are known
+src/data/gts/bulletin.js   A text bulletin's reports, whatever its code (CREX, WAVEOB, SYNOP,
+                           TRACKOB): textReports, for the info panel, which pages through them
+src/data/gts/waveob.js     FM 65 WAVEOB (MMXX) buoy wave reports: buoy, time and position
+                           read and plotted; the wave groups are only shown as sent
 src/data/lightning/lightning.js  Met Office lightning flashes from CSV (plotLightningText),
                            each flash once across the BUFR and CSV copies (seenFlash)
 src/data/alerts/cap.js     CAP warnings as a card, with their area on the map (renderCap)
 src/data/alerts/citypage.js  Environment Canada citypage forecasts on the map (plotCitypage)
+src/data/hydrology/hydrometric.js  ECCC hydrometric files (…/hydrology/…/BC_08GA076_hourly_
+                           hydrometric.csv, no geometry) placed at their station from the
+                           station snapshot, loaded with the first one (hydrometricStation)
+src/data/cyclone.js        Tropical cyclone track forecasts (BUFR 3 16 082, ECMWF's ensemble):
+                           grey member tracks faded by the share of the ensemble that has the
+                           storm, the mean dotted by central pressure (ECMWF's bins); hover
+                           focuses a storm, the popup's rows show members' positions then
+src/data/dcs/dcp.js        Meteosat DCS messages (int-eumetsat-dcs, gzipped inline in the
+                           notification): reception quality, DCP address, HRDCP header and
+                           CRC, and the platform's data as sent (parseDcp, renderDcp). Inline
+                           content in any encoding (utf-8, base64, gzip) is read by fetchData;
+                           other binary is shown as a hex dump (src/lib/ui/binary.js)
 src/data/decoder.js        callDecoder(fn, ...args): Pyodide + pybufrkit in Web Workers
                            (DECODE_PY); onDecoderSettled(fn) once it has started or failed
 src/lib/util.js            esc, darken, svgEl, knots
@@ -90,6 +109,8 @@ src/lib/format.js          formatValue, formatLabel, timeAgo, stationName, highl
 src/plots/sounding.js      Skew-T, the sounding dialog, wind-profile barbs (drawBarb)
 src/plots/forecast.js      dynamical.org forecasts at a point, compared with the observation
 src/plots/citypage.js      Environment Canada citypage weather and its hourly chart
+src/plots/hydrograph.js    ECCC hydrometric CSV in a popup: latest water level and discharge,
+                           and a hydrograph of both (parseHydrometric, renderHydrometric)
 src/map/points.js          The points as data modules see them: records, byDataId,
                            latestByStation, newId, observedAt, and addPoint / removePoint /
                            linkDecoded / countPlotted / decoding, which main.js supplies
@@ -105,6 +126,9 @@ public/assets/py/pybufrkit-*.whl  Pure-Python wheel of pybufrkit loaded by Pyodi
 public/assets/data/centre-id.json Snapshot of the WMO centre-id register (fallback)
 public/assets/data/wis2box-deployments.json  Centre -> wis2box URL, from the
                            wis2box deployments list (not fetchable from a browser)
+public/assets/data/hydrometric-stations.json  ECCC's real-time hydrometric stations (number
+                           -> lon, lat, name, province), a snapshot of api.weather.gc.ca's
+                           hydrometric-stations; refresh with node scripts/hydrometric-stations.mjs
 public/assets/images/      Favicons
 vite.config.js             base /wis-live/; each page is an entry in rollupOptions.input
 proxy/                     The CORS proxy, a Cloudflare Worker (cors-worker.js, deployed
@@ -206,7 +230,11 @@ bottom; the core comes first, roughly in this order:
    tabs (`selectQueueTab`). `filters` is shared by the map (via
    `applyMapFilter` → layer filter expressions), the message list (via
    `matchesFilters`) and the dataset list (via `datasetMatchesFilters`).
-   Keep all three in sync when adding a filter. Filters, styling, a shown
+   Keep all three in sync when adding a filter, plus `passesFilters` (the key and
+   world map) and the Global Replay's `filtersKey`. The filters are topic text, centres,
+   file type, discipline, data policy and cache/origin (`channels`, `?channel=cache`).
+   Message rows show their discipline by the centre, and pills (`renderPills`: policy, channel, the file's host, file type,
+   update, wis2box). Filters, styling, a shown
    dataset and the Global Replay (`?replay=2h`, `90m`, or a URL-encoded ISO time;
    it turns the layer on; the GBON page opens with it on at 1h, and `replay=off`
    switches it off there) are mirrored in the URL (`readFiltersFromUrl`/`writeFiltersToUrl`).

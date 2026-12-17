@@ -1,7 +1,7 @@
 import maplibregl from 'maplibre-gl';
 import { gdcSearched, searchCatalogue, sortDatasetRows, shownDataset, setShownDataset, filterDatasetRows, initCatalogue } from '../../data/catalogue.js';
-import { filterModes, filters, filtersActive, matchesFilters, topicTerms, POLICY_LABELS } from '../filters.js';
-import { FORMATS, DISCIPLINES, disciplineOf, topicClass, formatOf, wis2boxVersion, isSpaceBased, stationId, GATEWAY_TOPIC, isUpdate, parseMessage, pointFor } from '../../messages/messages.js';
+import { filterModes, filters, filtersActive, matchesFilters, topicTerms, POLICY_LABELS, CHANNEL_LABELS, policyOf } from '../filters.js';
+import { FORMATS, DISCIPLINES, disciplineOf, topicClass, formatOf, wis2boxVersion, isSpaceBased, stationId, GATEWAY_TOPIC, isUpdate, parseMessage, pointFor, isDataLink } from '../../messages/messages.js';
 import { notify } from '../../state.js';
 import { applyMapFilter } from '../../map/filter.js';
 import { writeFiltersToUrl } from '../url.js';
@@ -109,6 +109,10 @@ export function filterChips() {
     filters.policy.forEach((p) => chips.push({ label: `${not('policy')}${POLICY_LABELS[p]}`, clear: () => {
         filters.policy.delete(p);
         document.querySelector(`.queue-chip[data-policy="${p}"]`)?.setAttribute('aria-pressed', 'false');
+    } }));
+    filters.channels.forEach((c) => chips.push({ label: `${not('channels')}${CHANNEL_LABELS[c]}`, clear: () => {
+        filters.channels.delete(c);
+        document.querySelector(`.queue-chip[data-channel="${c}"]`)?.setAttribute('aria-pressed', 'false');
     } }));
     return chips;
 }
@@ -298,6 +302,13 @@ export class QueueControl {
                             ? 'Core data: free and unrestricted, and copied by the global caches'
                             : 'Recommended data: shared by choice, possibly with conditions of use, and only from its origin'}">${label}</button>`).join('')}
                 </div>`}
+                <div class="queue-chips" role="group" aria-label="Cache or origin">
+                    ${filterModeButton('channels')}
+                    ${Object.entries(CHANNEL_LABELS).map(([key, label]) =>
+                        `<button type="button" class="queue-chip" data-channel="${key}" aria-pressed="false" title="${key === 'cache'
+                            ? 'Copies from the WIS2 global caches'
+                            : 'Messages from the centre that published the data'}">${label}</button>`).join('')}
+                </div>
             </div>
             <div class="queue-tabs" role="tablist">
                 <button type="button" role="tab" data-tab="layers" aria-selected="true">Layers</button>
@@ -368,6 +379,7 @@ export class QueueControl {
         };
         var formatChips = toggleChips('format', filters.format);
         var policyChips = toggleChips('policy', filters.policy);
+        var channelChips = toggleChips('channel', filters.channels);
         var chips = [...sidebar.querySelectorAll('.queue-chip[data-discipline]')];
 
         queueFilter.addEventListener('input', function(){
@@ -427,9 +439,10 @@ export class QueueControl {
             filters.format.clear();
             filters.disciplines.clear();
             filters.policy.clear();
+            filters.channels.clear();
             filters.centres.clear();
             queueFilter.value = centreSearch.value = '';
-            [...chips, ...formatChips, ...policyChips].forEach((chip) => chip.setAttribute('aria-pressed', 'false'));
+            [...chips, ...formatChips, ...policyChips, ...channelChips].forEach((chip) => chip.setAttribute('aria-pressed', 'false'));
             centreList.querySelectorAll('input').forEach((input) => { input.checked = false; });
             searchCentres();
             showSelectedCentres();
@@ -439,6 +452,7 @@ export class QueueControl {
         queueFilter.value = filters.text;
         formatChips.forEach((chip) => chip.setAttribute('aria-pressed', filters.format.has(chip.dataset.format)));
         policyChips.forEach((chip) => chip.setAttribute('aria-pressed', filters.policy.has(chip.dataset.policy)));
+        channelChips.forEach((chip) => chip.setAttribute('aria-pressed', filters.channels.has(chip.dataset.channel)));
         chips.forEach((chip) => chip.setAttribute('aria-pressed', filters.disciplines.has(chip.dataset.discipline)));
         sidebar.querySelectorAll('.filter-mode').forEach(paintFilterMode);
         showSelectedCentres();
@@ -495,6 +509,9 @@ export function queueMessage(topic, message, record, feature) {
         format: feature ? formatOf(feature, topic) : 'other',
         dataId: feature && feature.properties ? feature.properties.data_id : null,
         decodeKey: feature ? decodeKey(topic, feature) : null,
+        // Where its file is (the server of its data link), and whether it replaces an earlier one
+        host: feature ? fileHost(feature) : null,
+        update: feature ? isUpdate(feature) : false,
         // The decode layer this message goes to, when that layer is on. Origin copies
         // aren't downloaded, but are linked to what their cache copy decodes to.
         decodeKind: feature && !record ? Object.keys(DECODE_LAYERS).find((k) => decodeEnabled.has(k)
@@ -586,6 +603,8 @@ export function addToGroup(row, entry) {
     row.latest = entry.time;
     row.querySelector('.queue-meta').textContent = queueMeta(entry);
     row.querySelector('.queue-topic').textContent = row.dataset.group.split(' ').slice(2).join(' ');
+    // The latest message's: copies from several caches group together
+    row.querySelector('.queue-pills').replaceWith(renderPills(entry));
     var badge = row.querySelector('.queue-group-count');
     if (!badge) {
         badge = document.createElement('span');
@@ -641,8 +660,9 @@ function openQueueMessage(entry) {
 }
 
 // The row's dot describes the message itself, matching the map: origin
-// messages are rings in the origin colour (even when a cache copy is what's
-// drawn), cache messages are filled with their point's colour, and messages
+// messages are hollow rings in their point's colour, as the map draws an origin
+// copy (even when a cache copy is what's drawn now), cache messages are filled
+// with their point's colour, and messages
 // waiting to be decoded have a dashed ring in their layer's colour; anything
 // not on the map gets a small grey dot, so it can't be mistaken for a ring
 export function paintQueueDot(dot, entry) {
@@ -650,7 +670,8 @@ export function paintQueueDot(dot, entry) {
     dot.style.background = dot.style.borderColor = '';
     if (entry.channel !== 'cache' && entry.record) {
         dot.classList.add('queue-dot-ring');
-        dot.style.borderColor = COLORS.origin;
+        dot.style.borderColor = entry.record.color;
+        if (isGateway(entry.record)) dot.classList.add('is-gts');
     } else if (entry.record) {
         dot.style.background = entry.record.color;
         dot.style.borderColor = darken(entry.record.color);
@@ -665,10 +686,48 @@ export function paintQueueDot(dot, entry) {
     }
 }
 
-// Channel, the kind of data its topic says it holds, and time
+// Its discipline (as the discipline chips filter) and when it came; channel and the rest are pills
 export function queueMeta(entry) {
-    var kind = entry.kind && entry.kind !== 'other' ? ` · ${OBS_CLASSES[entry.kind].short || OBS_CLASSES[entry.kind].label}` : '';
-    return `${entry.channel}${kind} · ${entry.time.toLocaleTimeString()}`;
+    var discipline = DISCIPLINES[entry.discipline] ? `${DISCIPLINES[entry.discipline]} · ` : '';
+    return `${discipline}${entry.time.toLocaleTimeString()}`;
+}
+
+// The server a message's file is on: its data link's host, or inline when the
+// notification carries the data itself
+export function fileHost(feature) {
+    var props = feature.properties || {};
+    if (props.content && props.content.value) return 'inline';
+    var link = (feature.links || []).find(isDataLink);
+    try {
+        return link ? new URL(link.href).host : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+// What a message is, at a glance: cache or origin, file type, where its file is, data
+// policy, an update, and the wis2box that published it
+export function renderPills(entry) {
+    var pills = document.createElement('div');
+    pills.className = 'queue-pills';
+    var add = (text, cls, title) => {
+        var pill = document.createElement('span');
+        pill.className = `queue-pill${cls ? ` ${cls}` : ''}`;
+        pill.textContent = text;
+        if (title) pill.title = title;
+        pills.append(pill);
+    };
+    // Policy, channel, host, file type; then update and wis2box where they apply
+    var policy = policyOf(entry.topic);
+    if (policy) add(POLICY_LABELS[policy].toLowerCase(), `pill-${policy}`, 'WIS2 data policy');
+    if (CHANNEL_LABELS[entry.channel]) add(entry.channel, `pill-${entry.channel}`, entry.channel === 'cache'
+        ? 'A global cache’s copy' : 'From the centre that published it');
+    if (entry.format && entry.format !== 'other') add(FORMATS[entry.format] || entry.format, 'pill-format', 'File type');
+    if (entry.update) add('update', 'pill-update', 'Replaces a file published before under the same data_id');
+    if (entry.wis2box || wis2boxByCentre.has(entry.centre)) {
+        add(entry.wis2box ? `wis2box ${entry.wis2box}` : 'wis2box', 'pill-wis2box', entry.wis2box ? 'Published by wis2box' : 'This centre runs wis2box');
+    }
+    return pills;
 }
 
 // The point a message is drawn as now: a cache copy may have replaced the
@@ -742,18 +801,11 @@ export function renderQueueRow(entry) {
     meta.className = 'queue-meta';
     meta.textContent = queueMeta(entry);
     head.append(dot, centre, meta);
-    if (entry.wis2box || wis2boxByCentre.has(entry.centre)) {
-        var version = document.createElement('span');
-        version.className = 'queue-wis2box';
-        version.textContent = entry.wis2box ? `wis2box ${entry.wis2box}` : 'wis2box';
-        version.title = entry.wis2box ? 'Published by wis2box' : 'This centre runs wis2box';
-        head.append(version);
-    }
 
     var path = document.createElement('div');
     path.className = 'queue-topic';
     path.textContent = entry.path;
-    row.append(head, path);
+    row.append(head, path, renderPills(entry));
 
     entry.row = row;
     row.addEventListener('click', function(){

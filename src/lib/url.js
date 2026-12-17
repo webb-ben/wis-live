@@ -1,4 +1,4 @@
-import { filters, filterModes, topicTerms, POLICY_LABELS } from './filters.js';
+import { filters, filterModes, topicTerms, POLICY_LABELS, CHANNEL_LABELS } from './filters.js';
 import { FORMATS, DISCIPLINES } from '../messages/messages.js';
 import { SATELLITE_STYLE, WAVE_STYLE, METRICS, CENTRE_STYLE } from '../config.js';
 import { hiddenLayers } from '../map/layers.js';
@@ -14,7 +14,7 @@ import { setReplayWindowMs, REPLAY_RANGE_MINUTES, replayWindowMs } from '../mess
 // (hide lists the filters set to Hide rather than Only), and style=temp&require=1&base=1
 // (the measure points are coloured by, Require value, the model base layer; style is
 // left out for the default, observation type). Other parameters are kept.
-export const FILTER_PARAMS = { text: 'topic', centres: 'centre', format: 'format', disciplines: 'discipline', policy: 'policy' };
+export const FILTER_PARAMS = { text: 'topic', centres: 'centre', format: 'format', disciplines: 'discipline', policy: 'policy', channels: 'channel' };
 
 export const DEFAULT_COLOUR = SATELLITE_PAGE ? SATELLITE_STYLE : 'kind';
 
@@ -28,6 +28,7 @@ export function readFiltersFromUrl() {
     list(FILTER_PARAMS.format).filter((f) => FORMATS.hasOwnProperty(f) && (!FORECAST_PAGE || ['grib', 'hdf', 'json'].includes(f))).forEach((f) => filters.format.add(f));
     list(FILTER_PARAMS.disciplines).filter((d) => DISCIPLINES.hasOwnProperty(d) && !FORECAST_PAGE).forEach((d) => filters.disciplines.add(d));
     list(FILTER_PARAMS.policy).filter((p) => POLICY_LABELS.hasOwnProperty(p) && !FORECAST_PAGE).forEach((p) => filters.policy.add(p));
+    list(FILTER_PARAMS.channels).filter((c) => CHANNEL_LABELS.hasOwnProperty(c)).forEach((c) => filters.channels.add(c));
     list('hide').filter((key) => filterModes.hasOwnProperty(key)).forEach((key) => { filterModes[key] = 'hide'; });
     // Only the styles this page offers (see page.js); another page's are ignored. Wave
     // spectra are ships' and buoys', which the GBON page doesn't show (the metocean and
@@ -79,6 +80,7 @@ export function writeFiltersToUrl() {
     set(FILTER_PARAMS.format, [...filters.format].sort().join(','));
     set(FILTER_PARAMS.disciplines, [...filters.disciplines].join(','));
     set(FILTER_PARAMS.policy, [...filters.policy].sort().join(','));
+    set(FILTER_PARAMS.channels, [...filters.channels].sort().join(','));
     // A mode only matters while its filter is set
     set('hide', Object.keys(filterModes).filter((key) => filterModes[key] === 'hide'
         && (key === 'text' ? topicTerms().length : filters[key].size)).join(','));
@@ -94,7 +96,7 @@ export function writeFiltersToUrl() {
     set('replay', hiddenLayers.has('replay') ? (REPLAY_START_MINUTES ? 'off' : '')
         : minutes === REPLAY_START_MINUTES ? '' : replayParam(minutes));
     var share = document.querySelector('.queue-share');
-    if (share) share.hidden = !['topic', 'centre', 'format', 'discipline', 'style', 'require', 'base', 'dataset', 'replay'].some((p) => params.has(p));
+    if (share) share.hidden = !['topic', 'centre', 'format', 'discipline', 'policy', 'channel', 'style', 'require', 'base', 'dataset', 'replay'].some((p) => params.has(p));
     // Commas, colons and slashes read better unescaped (a dataset's urn:wmo:md:..., a
     // topic's a/b/c), and are all allowed as they are in a query
     var query = params.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':').replace(/%2F/gi, '/');

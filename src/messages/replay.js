@@ -164,7 +164,7 @@ export async function loadReplay() {
     var bbox = viewBbox();
     var since = new Date(Date.now() - replayWindowMs).toISOString().replace(/\.\d+Z$/, 'Z');
     var topics = replayTopics();
-    var filtersKey = JSON.stringify([topicTerms(), [...filters.centres].sort(), [...filters.format].sort(),[...filters.disciplines].sort(), [...filters.policy].sort(), filterModes]);
+    var filtersKey = JSON.stringify([topicTerms(), [...filters.centres].sort(), [...filters.format].sort(),[...filters.disciplines].sort(), [...filters.policy].sort(), [...filters.channels].sort(), filterModes]);
     // The same view and filters within ten minutes aren't fetched again
     var view = `${bbox.join(',')}|${since.slice(0, 15)}|${filtersKey}`;
     if (view === replayedView) return;

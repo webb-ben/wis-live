@@ -13,6 +13,9 @@ import { shipTrackKey } from '../data/reports.js';
 import { queueStationDecode } from '../data/stationDecode.js';
 import { addNotificationArea, addGeojsonFile } from '../data/grib/grib.js';
 import { originCentre, ccccOf } from './gtsOrigin.js';
+import { hydrometricStation, onHydrometricReady } from '../data/hydrology/hydrometric.js';
+
+onHydrometricReady((topic, feature, replay) => onMessage(topic, feature, replay));
 
 
 export const ignoredTopics = [
@@ -49,6 +52,10 @@ export function topicOnPage(topic, feature) {
 export function onMessage(topic, feature, replay) {
     // Each page takes only its own, live, replayed or shown from the catalogue
     if (!topicOnPage(topic, feature)) return;
+    // ECCC's hydrometric files are placed at their station, once the stations are loaded
+    // (until then the notification waits, and comes back through here)
+    var hydrometric = feature.geometry ? null : hydrometricStation(topic, feature, replay);
+    if (hydrometric === undefined) return null;
     // Kept for every message so the sidebar can find a downloadable copy
     rememberLinks((feature.properties || {}).data_id, feature.links || []);
     // And which global cache each host belongs to, timed when first seen
@@ -72,12 +79,12 @@ export function onMessage(topic, feature, replay) {
     if (ignoredTopics.some((t) => topic.includes(t))) {
         return; // Ignore this topic
     }
-    if (!feature.geometry || !feature.geometry.hasOwnProperty('type')){
+    if (!hydrometric && (!feature.geometry || !feature.geometry.hasOwnProperty('type'))) {
         console.debug(`Message from ${topic} missing geometry`);
         return;
     }
 
-    var coords = pointFor(feature.geometry);
+    var coords = hydrometric ? hydrometric.coords : pointFor(feature.geometry);
     if (!coords) {
         console.debug(`Message from ${topic} has invalid or too large geometry`);
         return;
@@ -110,7 +117,8 @@ export function onMessage(topic, feature, replay) {
         webcam: webcam,
         props: props,
         links: links,
-        wsi: stationId(props),
+        wsi: hydrometric ? hydrometric.number : stationId(props),
+        stationLabel: hydrometric ? `${hydrometric.name}, ${hydrometric.province}` : null,
         format: formatOf(feature, topic),
         color: COLORS.origin,
         source: webcam ? null : bufrSource(feature, props, topic),

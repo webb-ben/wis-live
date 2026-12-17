@@ -20,7 +20,8 @@ export function reportClass(values, profile, rows) {
     // PILOTs name their equipment, even with no levels to report
     if (values.has(2003)) return 'upperair';
     if (values.has(1011)) return 'ship';
-    if (values.has(1087) || values.has(1005) || values.has(2149)) return 'buoy';
+    // Tide gauges (0 01 075) join the buoys: sea level, on the metocean page
+    if (values.has(1087) || values.has(1005) || values.has(2149) || values.has(1075)) return 'buoy';
     // GNSS receivers have site names but report path delays (e.g. template 3 07 022)
     if (values.has(15031) || values.has(15011)) return 'gnss';
     if (values.has(1015) || values.has(1001) || values.has(1125)) return 'station';
@@ -37,7 +38,7 @@ export function reportId(values) {
         return `0-20000-0-${String(values.get(1001)).padStart(2, '0')}${String(values.get(1002)).padStart(3, '0')}`;
     }
     return text(1011) || text(1008) || (values.has(1087) && String(values.get(1087)))
-        || (values.has(1005) && String(values.get(1005))) || null;
+        || (values.has(1005) && String(values.get(1005))) || text(1075) || null;
 }
 
 export function reportTime(values) {

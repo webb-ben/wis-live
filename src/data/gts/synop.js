@@ -201,6 +201,21 @@ export function plotSynopBulletin(job, text) {
     }
 }
 
+// A report's BUFR-style rows: the station or ship, its time and position (a land station's
+// once it has been seen, else none), then what it observed
+export function synopReportRows(report, coords = report.coords || stationCoords.get(report.wsi)) {
+    var date = new Date(report.time);
+    return [
+        ...(report.kind === 'land'
+            ? [[1001, 'WMO block number', Number(report.station.slice(0, 2)), 'Numeric'], [1002, 'WMO station number', Number(report.station.slice(2)), 'Numeric']]
+            : [[1011, 'Ship or mobile land station identifier', report.callSign, 'CCITT IA5']]),
+        [4001, 'Year', date.getUTCFullYear(), 'a'], [4002, 'Month', date.getUTCMonth() + 1, 'mon'], [4003, 'Day', date.getUTCDate(), 'd'],
+        [4004, 'Hour', date.getUTCHours(), 'h'], [4005, 'Minute', date.getUTCMinutes(), 'min'],
+        ...(coords ? [[5001, 'Latitude', coords[1], 'deg'], [6001, 'Longitude', coords[0], 'deg']] : []),
+        ...report.rows,
+    ];
+}
+
 function plotSynop(job, report, coords) {
     var wsi = report.kind === 'land' ? report.wsi : null;
     // Skip a station already on the map with a report as recent (usually its BUFR copy)
@@ -209,15 +224,7 @@ function plotSynop(job, report, coords) {
     var [channel, t] = job.topic.split('/a/wis2/');
     var cls = report.kind === 'land' ? 'station' : 'ship';
     var date = new Date(report.time);
-    var rows = [
-        ...(report.kind === 'land'
-            ? [[1001, 'WMO block number', Number(report.station.slice(0, 2)), 'Numeric'], [1002, 'WMO station number', Number(report.station.slice(2)), 'Numeric']]
-            : [[1011, 'Ship or mobile land station identifier', report.callSign, 'CCITT IA5']]),
-        [4001, 'Year', date.getUTCFullYear(), 'a'], [4002, 'Month', date.getUTCMonth() + 1, 'mon'], [4003, 'Day', date.getUTCDate(), 'd'],
-        [4004, 'Hour', date.getUTCHours(), 'h'], [4005, 'Minute', date.getUTCMinutes(), 'min'],
-        [5001, 'Latitude', coords[1], 'deg'], [6001, 'Longitude', coords[0], 'deg'],
-        ...report.rows,
-    ];
+    var rows = synopReportRows(report, coords);
     var record = addPoint({
         id: newId(),
         coords: coords,

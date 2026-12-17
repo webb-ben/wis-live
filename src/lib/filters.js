@@ -31,6 +31,14 @@ export function policyOf(topic) {
     return m ? m[1] : null;
 }
 
+// The copy a message is: from its origin, or a global cache's (the channel, cache/…, origin/…)
+export const CHANNEL_LABELS = { cache: 'Cache', origin: 'Origin' };
+
+export function channelOf(topic) {
+    var m = /^(cache|origin)\//.exec(topic || '');
+    return m ? m[1] : null;
+}
+
 export function matchesFilters(item) {
     // The Cache and Origin layer switches apply to the message list as well
     var hidden = effectiveHidden();
@@ -45,6 +53,7 @@ export function passesFilterChips(item) {
         && test('format', filters.format.size, filters.format.has(item.format))
         && test('disciplines', filters.disciplines.size, matchesDiscipline(item))
         && test('policy', filters.policy.size, filters.policy.has(policyOf(item.topic)))
+        && test('channels', filters.channels.size, filters.channels.has(item.channel))
         && test('text', topicTerms().length, matchesTopic(item.topic));
 }
 
@@ -56,7 +65,7 @@ export function matchesDiscipline(item) {
 }
 
 export function filtersActive() {
-    return !!(topicTerms().length || filters.centres.size || filters.format.size || filters.disciplines.size || filters.policy.size);
+    return !!(topicTerms().length || filters.centres.size || filters.format.size || filters.disciplines.size || filters.policy.size || filters.channels.size);
 }
 
 // Layers with a point drawn on the map now: switched on, and passing the same
@@ -70,5 +79,6 @@ export function passesFilters(p, hidden) {
         && test('format', filters.format.size, filters.format.has(p.format))
         && test('disciplines', filters.disciplines.size, filters.disciplines.has(p.discipline) || (filters.disciplines.has('space-weather') && p.space))
         && test('policy', filters.policy.size, filters.policy.has(policyOf(p.topic)))
+        && test('channels', filters.channels.size, filters.channels.has(p.channel))
         && test('text', topicTerms().length, matchesTopic(p.topic));
 }

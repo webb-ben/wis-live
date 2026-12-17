@@ -1,5 +1,7 @@
 import { GATEWAY_SATELLITE, isDataLink, formatOf, GATEWAY_TOPIC, isSpaceBased, pointFor, GATEWAY_AIRCRAFT, GATEWAY_UPPER_AIR, topicClass, disciplineOf, isUpdate, FORMATS, noteSniffedFormat } from '../messages/messages.js';
 import { SYNOP_TOPIC, plotSynopBulletin } from './gts/synop.js';
+import { isCrex, parseCrexBulletin } from './gts/crex.js';
+import { isWaveob, parseWaveob } from './gts/waveob.js';
 import { radarNoReflectivity, radarHeading, RADAR_FILE_MAX_BYTES, radarThrottled, plotRadar } from './radar/radar.js';
 import { seenLayers, effectiveHidden } from '../map/layers.js';
 import { decodeKey } from '../lib/ui/queue.js';
@@ -309,6 +311,13 @@ function routeFile(q, job, raw) {
         q.ready.push({ job, bytes: job.kind === 'radar' ? raw : bufrPart(raw) });
     } else if (format === 'xml' && /citypage/i.test(job.topic + JSON.stringify(job.feature.links || []))) {
         plotCitypage(job, text());
+    } else if (format === 'text' && isCrex(text())) {
+        // Reports in CREX (tide gauges' sea level) carry their position, as BUFR does
+        parseCrexBulletin(text()).forEach(({ rows, text: tac }, i) => plotDecodedReport(job, rows, null, i, i, null, tac));
+    } else if (format === 'text' && isWaveob(text())) {
+        // Wave reports from buoys (FM 65), plotted where each buoy says it is
+        parseWaveob(text(), (job.feature.properties || {}).pubtime)
+            .forEach(({ rows, text: tac }, i) => plotDecodedReport(job, rows, null, i, i, null, tac));
     } else if (format === 'text' && SYNOP_TOPIC.test(job.topic)) {
         plotSynopBulletin(job, text());
     } else if (format === 'text' && /lightning/i.test(job.topic)) {
@@ -367,7 +376,8 @@ export async function decodeNext() {
     pumpDecode();
 }
 
-export function plotDecodedReport(job, rows, profile, index, fileIndex, swath) {
+// tac: the report as sent, for one read from text (CREX), shown under its values
+export function plotDecodedReport(job, rows, profile, index, fileIndex, swath, tac) {
     var values = new Map();
     for (var [id, name, value] of rows) {
         if (!values.has(id)) values.set(id, value);
@@ -425,10 +435,10 @@ export function plotDecodedReport(job, rows, profile, index, fileIndex, swath) {
         links: job.feature.links || [],
         notification: job.feature,
         wsi: job.wsi || reportId(values),
-        format: job.kind === 'swob' ? 'xml' : 'bufr',
+        format: job.kind === 'swob' ? 'xml' : tac ? 'text' : 'bufr',
         color: subLayer ? OBS_CLASSES[cls].color : COLORS[job.kind],
         source: null,
-        decoded: { subsets: 1, index: 0, rows: kept, profile: profile, trimmed: kept !== rows },
+        decoded: { subsets: 1, index: 0, rows: kept, profile: profile, trimmed: kept !== rows, ...(tac ? { tac } : {}) },
         alt: aircraftAltitude(values, t),
         born: Date.now(),
     };

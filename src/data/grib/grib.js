@@ -319,8 +319,7 @@ function fieldsText(r) {
     if (!r.total || r.fields < 1 || !r.offset || r.offset >= r.total) return `${read} read`;
     var estimate = Math.max(r.fields, Math.round(r.total / (r.offset / r.fields)));
     if (estimate <= r.fields) return `${read} read`;
-    var cap = r.most && estimate > r.most ? ` (the first ${r.most} are read)` : '';
-    return `${r.fields} of ~${estimate.toLocaleString()} fields read${cap}`;
+    return `${r.fields} of ~${estimate.toLocaleString()} fields read`;
 }
 
 function showActivity() {

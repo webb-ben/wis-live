@@ -21,6 +21,8 @@ export function applyMapFilter() {
         filters.disciplines.has('space-weather') && ['==', ['get', 'space'], true]]);
     // Data policy, from the topic (…/data/core/…)
     if (filters.policy.size) add('policy', ['any', ...[...filters.policy].map((p) => ['in', `/data/${p}/`, ['get', 'topic']])]);
+    // Cache or origin copies (every feature drawn carries its channel)
+    if (filters.channels.size) add('channels', ['in', ['coalesce', ['get', 'channel'], ''], ['literal', [...filters.channels]]]);
     var terms = topicTerms();
     if (terms.length) add('text', ['any', ...terms.map((term) => ['in', term, ['get', 'topic']])]);
     if (hiddenLayers.size) {

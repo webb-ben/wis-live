@@ -18,6 +18,7 @@ import { attachSpectrum } from '../../data/stationDecode.js';
 import { decoderReady, callDecoder } from '../../data/decoder.js';
 import { renderCap } from '../../data/alerts/cap.js';
 import { renderCitypage } from '../../plots/citypage.js';
+import { isHydrometricCsv, parseHydrometric, renderHydrometric } from '../../plots/hydrograph.js';
 import { METRICS, SATELLITE_STYLE } from '../../config.js';
 import { state } from '../../state.js';
 import { setColourBy, recordColour } from '../../map/colour.js';
@@ -33,6 +34,9 @@ import { track, centreOf } from '../analytics.js';
 import { isCycloneTrack, cycloneMemberHtml } from '../../data/cyclone.js';
 import { makeResizable } from './resize.js';
 import { renderNotification } from './notification.js';
+import { renderBinary } from './binary.js';
+import { parseDcp, renderDcp } from '../../data/dcs/dcp.js';
+import { textReports } from '../../data/gts/bulletin.js';
 import { overview, stylePanel } from './legend.js';
 // The info panel on the right: what a point, a coverage cell or a dataset is, its
 // decoded report with tiles, charts and the raw fields, the notification behind it,
@@ -154,7 +158,7 @@ export function buildPopup(record) {
         <dl class="pp-meta">
             ${record.wsi ? `<dt>Station</dt><dd>${oscar
                 ? `<a href="${esc(oscar.href)}" target="_blank" rel="noopener">${esc(record.wsi)}</a>`
-                : esc(record.wsi)}${twinAirport
+                : esc(record.wsi)}${record.stationLabel ? ` · ${esc(record.stationLabel)}` : ''}${twinAirport
                 ? ` · METAR <a href="#" class="pp-twin" title="The same station's latest METAR">${esc(twinAirport.wsi)}</a>` : ''}</dd>` : ''}
             ${props.datetime ? `<dt>Observed</dt><dd>${esc(new Date(props.datetime).toLocaleString())} (${timeAgo(props.datetime)})</dd>` : ''}
             <dt>Topic</dt><dd class="pp-mono">${esc(record.path)}</dd>
@@ -277,10 +281,17 @@ export async function decodeSource(source, wsi, out, index) {
         if (source.cap) return { cap: null, capInfo: source.cap, href: source.urls[0] };
         throw err;
     }
+    if (data.binary) return parseDcp(data.bytes) ? { dcp: parseDcp(data.bytes) } : { binary: data.bytes };
     if (!data.bufr) {
         var text = new TextDecoder(isUtf8(data.bytes) ? 'utf-8' : 'latin1').decode(data.bytes);
         if (/<alert[\s>]/.test(text) && /emergency:cap/.test(text)) return { cap: text, href: data.url };
         if (/^\s*(<\?xml[^>]*\?>\s*)?<[A-Za-z]/.test(text)) return { xml: text, href: data.url };
+        // ECCC hydrometric CSV: water level and discharge, drawn as a hydrograph
+        var hydrometric = isHydrometricCsv(text) && parseHydrometric(text);
+        if (hydrometric) return { hydrometric, text };
+        // A GTS bulletin in CREX, WAVEOB, SYNOP or TRACKOB: its reports, a page each
+        var reports = textReports(text, source.pubtime);
+        if (reports.length) return textReport(reports, 0, text);
         return { text: text };
     }
 
@@ -290,6 +301,12 @@ export async function decodeSource(source, wsi, out, index) {
     result.key = key;
     result.source = source;  // So the pager can fetch the file again if the decoder has let it go
     return result;
+}
+
+// One report of a text bulletin, shaped like a decoded BUFR subset for renderDecoded
+function textReport(reports, index, bulletin) {
+    var r = reports[index];
+    return { rows: r.rows, tac: r.tac, tacCode: r.code, index, subsets: reports.length, textReports: reports, bulletin };
 }
 
 export function showDecoded(out, title, decoded) {
@@ -315,6 +332,12 @@ export function showDecoded(out, title, decoded) {
         renderCap(out, title, decoded, showAlertArea);
     } else if (decoded.xml !== undefined) {
         renderXml(out, title, decoded);
+    } else if (decoded.hydrometric) {
+        renderHydrometric(out, decoded.hydrometric, decoded.text, keepPopupInView);
+    } else if (decoded.dcp) {
+        renderDcp(out, decoded.dcp);
+    } else if (decoded.binary) {
+        renderBinary(out, decoded.binary);
     } else if (decoded.text !== undefined) {
         out.innerHTML = '<pre class="pp-text"></pre>';
         out.firstChild.textContent = decoded.text.trim();
@@ -460,6 +483,9 @@ export const KEY_VALUES = [
     { label: 'Precipitation', ids: [13011] },
     { label: 'Zenith path delay', ids: [15031] },
     { label: 'Precipitable water', ids: [13016] },
+    // Tide gauges (CREX): the sea level, and how far the weather has pushed it
+    { label: 'Sea level', ids: [22038] },
+    { label: 'Surge', ids: [22039, 22040] },
 ];
 
 // Wind as separate cards: speed (m/s and knots), the strongest gust when
@@ -616,11 +642,19 @@ export function renderDecoded(out, title, result) {
         </details>
         ${result.tac ? `
         <details class="pp-more" open>
-            <summary>Report as sent (SYNOP code)</summary>
+            <summary>Report as sent (${esc(result.tacCode || 'SYNOP')} code)</summary>
             <pre class="pp-text">${esc(result.tac)}</pre>
+        </details>` : ''}
+        ${result.bulletin ? `
+        <details class="pp-more">
+            <summary>Whole bulletin</summary>
+            <pre class="pp-text">${esc(result.bulletin.trim())}</pre>
         </details>` : ''}`;
     out.querySelectorAll('.pp-pager button').forEach((button) => button.addEventListener('click', () => {
-        showReport(out, title, result.key, result.index + Number(button.dataset.step), result.source);
+        var index = result.index + Number(button.dataset.step);
+        // A text bulletin's reports are all here already; a BUFR file's come from the decoder
+        if (result.textReports) renderDecoded(out, title, textReport(result.textReports, index, result.bulletin));
+        else showReport(out, title, result.key, index, result.source);
     }));
     bindMetricTiles(out);
     if (marine && marine.spectrum && marine.spectrum.peak) {

@@ -76,7 +76,8 @@ export function rememberLinks(dataId, links) {
 // the file would keep it (see guessedCopies). What fetchData downloads: the inline
 // content, the links, and what the guesses need
 export function bufrSource(feature, props, topic) {
-    var content = props.content && props.content.encoding === 'base64' ? props.content.value : null;
+    var c = props.content;
+    var content = c && c.value && INLINE_ENCODINGS.includes(c.encoding) ? { encoding: c.encoding, value: c.value } : null;
     var format = formatOf(feature, topic || props.topic);
     // Any canonical link may hold BUFR or text; fetchData checks the content. Files over 5 MB
     // are left out, as they'd be downloaded whole, but for GRIB (only its headers are read,
@@ -124,15 +125,36 @@ function guessedCopies(source, known) {
     return GUESSABLE_CACHES.map((build) => build(source, file)).filter((url) => url && !seen.has(host(url)));
 }
 
-// Returns { bytes, bufr, url }: the first BUFR copy found, otherwise the first
-// copy that is plain text. signal, if given, cancels it (an AbortError)
+// The encodings a notification's inline content can have (WIS2 cookbook): utf-8 is the
+// text itself, base64 the bytes, and gzip the bytes gzipped and then base64-encoded
+const INLINE_ENCODINGS = ['utf-8', 'base64', 'gzip'];
+
+async function inlineBytes(content) {
+    if (content.encoding === 'utf-8') return new TextEncoder().encode(content.value);
+    var bytes = Uint8Array.from(atob(content.value.replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+    if (content.encoding !== 'gzip') return bytes;
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// Returns { bytes, bufr, url }: the first BUFR copy found, otherwise the first copy
+// that is plain text, otherwise the inline content as it is ({ binary: true }, e.g. a
+// EUMETSAT DCP message: a binary header and the platform's readings as text). signal,
+// if given, cancels it (an AbortError)
 export async function fetchData(source, signal = null) {
     var text = null;
+    var inline = null;  // Inline content that's neither BUFR nor text
     if (source.content) {
-        var bytes = Uint8Array.from(atob(source.content), (c) => c.charCodeAt(0));
-        if (bufrPart(bytes)) return { bytes: bufrPart(bytes), bufr: true };
-        if (isText(bytes)) text = { bytes: bytes, bufr: false };
+        try {
+            var bytes = await inlineBytes(source.content);
+            if (bufrPart(bytes)) return { bytes: bufrPart(bytes), bufr: true };
+            if (isText(bytes)) text = { bytes: bytes, bufr: false };
+            else inline = { bytes: bytes, bufr: false, binary: true };
+        } catch (err) {
+            console.debug(`Could not read the inline ${source.content.encoding} content of ${source.dataId}`);
+        }
     }
+    if (text && !source.urls.length) return text;
     // Every cache's copy, fastest cache first; hosts that blocked a browser download are
     // skipped (see caches.js, which learns from how each attempt goes)
     var known = [...source.urls, ...linksSeen(source.dataId)];
@@ -170,6 +192,7 @@ export async function fetchData(source, signal = null) {
         }
     }
     if (text) return text;
+    if (inline) return inline;
     // Retry looks again: other caches' copies arrive in their own notifications
     if (answered && found && found !== 'other') {
         throw new Error(`the file is ${FORMATS[found]}, which isn't decoded here (only BUFR and text are)`);

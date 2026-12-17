@@ -1,5 +1,6 @@
 // The main page: the live map, its sidebar and popups. Pieces other pages can use
 // live in their own modules
+import './lib/noAuth.js';  // First: no request can raise a login dialog
 import maplibregl from 'maplibre-gl';
 // Stylesheets in cascade order: the app's own rules win over Bootstrap's and MapLibre's
 import './bootstrap.scss';  // Only the parts of Bootstrap the page uses

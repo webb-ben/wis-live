@@ -13,9 +13,10 @@ export const state = {
     colouredOnly: SATELLITE_PAGE,
     modelFieldOn: false,  // ECCC model field for the measure, under the points
     // Filters shared by the map, the message list and the dataset list
-    filters: { text: '', centres: new Set(), format: new Set(), disciplines: new Set(), policy: new Set() },
+    // (channels: 'cache' and 'origin', the copy a message is of)
+    filters: { text: '', centres: new Set(), format: new Set(), disciplines: new Set(), policy: new Set(), channels: new Set() },
     // Each filter either keeps only what matches ('only') or hides what matches ('hide')
-    filterModes: { text: 'only', centres: 'only', format: 'only', disciplines: 'only', policy: 'only' },
+    filterModes: { text: 'only', centres: 'only', format: 'only', disciplines: 'only', policy: 'only', channels: 'only' },
     // Layer switches that are off. Off at first: radar, GRIB (but on the
     // forecasts page, their only page), the Global Replay, METAR,
     // WIS2-to-GTS, aircraft and ground-based GNSS (origin, cache, GTS and replay), aircraft

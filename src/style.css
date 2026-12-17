@@ -773,12 +773,20 @@
   top: 5px;
   width: 9px;
   height: 9px;
-  border: 2px solid #a51111;
+  border: 1px solid #212529;
   border-radius: 50%;
   box-sizing: border-box;
+  background: var(--cat, #ffffff);
 }
 .forecast-cyclones button:hover {
   text-decoration: underline;
+}
+.forecast-cyclone-p {
+  color: #495057;
+  font-size: 11px;
+}
+.forecast-cyclones .cyclone-scale {
+  margin-top: 16px;
 }
 .forecast-cyclones small {
   display: block;
@@ -1273,6 +1281,11 @@
   white-space: pre-wrap;
 }
 
+.pp-hex {
+  white-space: pre;  /* The columns line up only unwrapped */
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .pp-retry {
   margin-top: 6px;
 }
@@ -1525,6 +1538,25 @@
 }
 .hourly-dot {
   fill: #e41a1c;
+}
+.hydro-chart {
+  margin: 6px 0 2px;
+}
+.hydro-level,
+.hydro-flow {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.hydro-level {
+  stroke: #1c7ed6;
+}
+.hydro-flow {
+  stroke: #0b7285;
+}
+.hydro-grid {
+  stroke: #dee2e6;
+  stroke-width: 1;
 }
 .citypage-periods {
   margin: 0;
@@ -2964,15 +2996,49 @@
   }
 }
 
-/* The wis2box version a message was published with */
-.queue-wis2box {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 3px;
+/* What a message is, under its topic: cache or origin, file type, the file's server,
+   data policy, update, and the wis2box version it was published with */
+.queue-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+.queue-pill {
+  padding: 0 6px;
+  border-radius: 8px;
   background-color: #f1f3f5;
   color: #495057;
   font-size: 10px;
+  line-height: 16px;
   white-space: nowrap;
+}
+.queue-pill.pill-cache,
+.queue-pill.pill-core {
+  background-color: #e3f4dc;
+  color: #2f6b1d;
+}
+.queue-pill.pill-origin {
+  background-color: #e3ecf5;
+  color: #34587a;
+}
+.queue-pill.pill-recommended {
+  background-color: #fff3bf;
+  color: #8a6100;
+}
+.queue-pill.pill-format {
+  background-color: #f3f0ff;
+  color: #5f3dc4;
+}
+.queue-pill.pill-host {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: monospace;
+}
+.queue-pill.pill-update {
+  background-color: #fff4e6;
+  color: #c2410c;
 }
 
 /* Messages from the Global Replay service */
@@ -3266,8 +3332,117 @@
   font-weight: 600;
 }
 
-.cyclone-table {
-  max-height: 220px;
+/* The storm shown, in the top-right column in place of the legend (hidden meanwhile):
+   wider than it, for the tables; its height is kept above the world map (fitPanel) */
+.cyclone-panel {
+  width: 400px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  line-height: 1.4;
+}
+
+.cyclone-panel[hidden],
+.cyclone-viewing .map-style {
+  display: none;
+}
+
+.cyclone-panel .cyclone-head strong {
+  margin-right: 18px;
+}
+
+@media (max-width: 600px) {
+  .cyclone-panel {
+    max-height: 45vh;
+  }
+}
+
+.cyclone-sub small {
+  display: block;
+  color: #868e96;
+  font-weight: 400;
+}
+
+.cyclone-facts {
+  margin-top: 4px;
+}
+
+.cyclone-facts span {
+  margin-left: 6px;
+  color: #495057;
+  white-space: nowrap;
+}
+
+/* A track's rows are times: hovered or kept, the members' squares show where each is then */
+.cyclone-table tr[data-h],
+.cyclone-table tr[data-member] {
+  cursor: pointer;
+}
+
+.cyclone-table tr[data-h]:hover td,
+.cyclone-table tr[data-member]:hover td,
+.cyclone-table tr.cyclone-at td {
+  background: #e7f5ff;
+}
+
+.cyclone-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border: 1px solid #212529;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.cyclone-all {
+  margin-top: 8px;
+}
+
+.cyclone-all summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cyclone-link {
+  padding: 0;
+  margin-left: 6px;
+  border: 0;
+  background: none;
+  color: #1c7ed6;
+  font: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The central pressure colour bar, ECMWF's bins, each bound between two */
+.cyclone-scale {
+  display: flex;
+  margin: 18px 4px 0;
+  height: 9px;
+  border: 1px solid #495057;
+}
+
+.cyclone-scale span {
+  flex: 1;
+  position: relative;
+}
+
+.cyclone-scale span[data-at]::before {
+  content: attr(data-at);
+  position: absolute;
+  top: -14px;
+  left: 0;
+  transform: translateX(-50%);
+  color: #495057;
+  font-size: 10px;
+}
+
+.cyclone-scale-label {
+  margin-top: 2px;
+  color: #868e96;
+  font-size: 10px;
+  text-align: center;
 }
 
 .cyclone-note {
